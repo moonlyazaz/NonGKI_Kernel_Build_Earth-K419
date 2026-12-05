@@ -229,7 +229,11 @@ jobs:
     - name: Download kernel source
       run: |
         cd $GITHUB_WORKSPACE/kernel_workspace
-        git clone --recursive ${{ env.KERNEL_SOURCE }} -b ${{ env.KERNEL_SOURCE_BRANCH }} android-kernel --depth=1
+        git clone ${{ env.KERNEL_SOURCE }} -b ${{ env.KERNEL_SOURCE_BRANCH }} android-kernel --depth=1
+        cd android-kernel
+        if [ -f .gitmodules ] && grep -q "path = KernelSU-Next" .gitmodules; then
+            git submodule update --init --no-shallow KernelSU-Next
+        fi
 
     - name: Setup KernelSU-Next legacy + SUSFS injection + uname spoof
       if: env.KSU_SUSFS_SETUP == 'true'
@@ -237,7 +241,7 @@ jobs:
         cd $GITHUB_WORKSPACE/kernel_workspace/android-kernel
         echo "KernelSU link: $(ls -ld KernelSU 2>/dev/null || echo MISSING)"
         if [ ! -e KernelSU ] || [ -L KernelSU ]; then rm -f KernelSU; ln -sfn KernelSU-Next KernelSU; fi
-        git -C KernelSU-Next fetch --tags --depth=1 origin || true
+        git -C KernelSU-Next fetch --tags origin || true
         git -C KernelSU-Next checkout -q -f "${{ env.KSU_NEXT_TAG }}"
         git -C KernelSU-Next log -1 --oneline
         python3 $GITHUB_WORKSPACE/scripts/ksu_susfs_inject.py "$PWD/KernelSU-Next/kernel"
