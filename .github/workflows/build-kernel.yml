@@ -232,7 +232,10 @@ jobs:
         git clone ${{ env.KERNEL_SOURCE }} -b ${{ env.KERNEL_SOURCE_BRANCH }} android-kernel --depth=1
         cd android-kernel
         if [ -f .gitmodules ] && grep -q "path = KernelSU-Next" .gitmodules; then
-            git submodule update --init --no-shallow KernelSU-Next
+            KSU_URL=$(git config -f .gitmodules submodule.KernelSU-Next.url)
+            echo "Cloning KernelSU-Next from $KSU_URL"
+            rm -rf KernelSU-Next
+            git clone "$KSU_URL" KernelSU-Next
         fi
 
     - name: Setup KernelSU-Next legacy + SUSFS injection + uname spoof
