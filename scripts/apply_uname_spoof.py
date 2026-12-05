@@ -68,7 +68,7 @@ def main():
     c = c[:idx] + HELPERS + c[idx:]
 
     pat = re.compile(
-        r"(SYSCALL_DEFINE1\(newuname.*?up_read\(&uts_sem\);\n)"
+        r"(SYSCALL_DEFINE1\(newuname.*?up_read\(&uts_sem\);)"
         r"(\n\tif \(copy_to_user\(name, &tmp, sizeof\(tmp\)\)\))",
         re.S)
     m = pat.search(c)
@@ -76,7 +76,7 @@ def main():
         sys.exit("[!] newuname copy_to_user anchor not found in " + path)
 
     call = ("\n\tif (uname_spoof_wanted())\n"
-            "\t\tuname_spoof_release(tmp.release, sizeof(tmp.release));\n")
+            "\t\tuname_spoof_release(tmp.release, sizeof(tmp.release));")
     c = c[:m.start()] + m.group(1) + call + m.group(2) + c[m.end():]
 
     with open(path, "w") as f:
