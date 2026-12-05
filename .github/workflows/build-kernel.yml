@@ -7,6 +7,7 @@ on:
         required: true
         type: choice
         options:
+        - 'earth'
         - 'lancelot'
         - 'merlin'
         - 'selene'
@@ -46,6 +47,7 @@ jobs:
           if [[ "${{ github.event.inputs.build_ksun_old }}" == "true" ]]; then targets+=("ksun-old"); fi
           if [[ "${{ github.event.inputs.build_xxksu }}" == "true" ]]; then targets+=("xxksu"); fi
           if [[ "${{ github.event.inputs.build_xxksu_old }}" == "true" ]]; then targets+=("xxksu-old"); fi
+          if [[ "${{ github.event.inputs.select_device }}" == "earth" ]]; then targets=("ksun"); fi
           json=$(printf '%s\n' "${targets[@]}" | jq -R . | jq -s '{target: .}')
           echo "matrix<<EOF" >> $GITHUB_OUTPUT
           echo "$json" >> $GITHUB_OUTPUT
@@ -81,7 +83,12 @@ jobs:
         TARGET_CONFIG_FILENAME="${{ matrix.target }}"
         TARGET_CONFIG_FILENAME="${TARGET_CONFIG_FILENAME/-old/}"
         TARGET_CONFIG_FILENAME_SUFFIX=$TARGET_CONFIG_FILENAME
-        grep -v -E "^#|^\n" config-${TARGET_CONFIG_FILENAME_SUFFIX}.env | sed 's/ #.*//; s/#.*//' >> $GITHUB_ENV
+        CONFIG_FILE="config-${TARGET_CONFIG_FILENAME_SUFFIX}.env"
+        if [ -f "config-${TARGET_CONFIG_FILENAME_SUFFIX}-${DEVICE}.env" ]; then
+            CONFIG_FILE="config-${TARGET_CONFIG_FILENAME_SUFFIX}-${DEVICE}.env"
+        fi
+        echo "Loading build config: $CONFIG_FILE"
+        grep -v -E "^#|^\n" "$CONFIG_FILE" | sed 's/ #.*//; s/#.*//' >> $GITHUB_ENV
         if [[ "${{ matrix.target }}" == *"-old" ]]; then
             echo "ANDROID_TAG=[A11+]" >> $GITHUB_ENV
         else
@@ -102,7 +109,7 @@ jobs:
       run: |
         echo "BUILD_TIME=$(TZ=Asia/Dhaka date "+%Y%m%d%H%M")" >> $GITHUB_ENV
         sudo apt-get update
-        sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses6 libncurses-dev libsdl1.2-dev libssl-dev libwxgtk3.2-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev
+        sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses6 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf libncurses-dev libsdl1.2-dev libssl-dev libwxgtk3.2-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev
         mkdir -p $GITHUB_WORKSPACE/kernel_workspace
 
     - name: Install python2
@@ -224,6 +231,20 @@ jobs:
         cd $GITHUB_WORKSPACE/kernel_workspace
         git clone --recursive ${{ env.KERNEL_SOURCE }} -b ${{ env.KERNEL_SOURCE_BRANCH }} android-kernel --depth=1
 
+    - name: Setup KernelSU-Next legacy + SUSFS injection + uname spoof
+      if: env.KSU_SUSFS_SETUP == 'true'
+      run: |
+        cd $GITHUB_WORKSPACE/kernel_workspace/android-kernel
+        echo "KernelSU link: $(ls -ld KernelSU 2>/dev/null || echo MISSING)"
+        if [ ! -e KernelSU ] || [ -L KernelSU ]; then rm -f KernelSU; ln -sfn KernelSU-Next KernelSU; fi
+        git -C KernelSU-Next fetch --tags --depth=1 origin || true
+        git -C KernelSU-Next checkout -q -f "${{ env.KSU_NEXT_TAG }}"
+        git -C KernelSU-Next log -1 --oneline
+        python3 $GITHUB_WORKSPACE/scripts/ksu_susfs_inject.py "$PWD/KernelSU-Next/kernel"
+        if [ "${{ env.ADD_UNAME_SPOOF }}" = "true" ]; then
+          python3 $GITHUB_WORKSPACE/scripts/apply_uname_spoof.py "$PWD/kernel/sys.c"
+        fi
+
     - name: Download source boot image
       if: env.BUILD_BOOT_IMG == 'true'
       run: |
@@ -257,8 +278,13 @@ jobs:
             exit 1
         fi
         if [ ! -f "$DEVICE_CONFIG" ]; then
-            echo "Missing device config: $DEVICE_CONFIG"
-            exit 1
+            if [ -f "$GITHUB_WORKSPACE/configs/${DEVICE}.config" ]; then
+                DEVICE_CONFIG="$GITHUB_WORKSPACE/configs/${DEVICE}.config"
+                echo "Using builder device fragment: $DEVICE_CONFIG"
+            else
+                echo "Missing device config: $DEVICE_CONFIG"
+                exit 1
+            fi
         fi
         mkdir -p out
         echo "Base config: $BASE_CONFIG"
