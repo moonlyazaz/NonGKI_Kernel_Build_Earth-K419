@@ -251,6 +251,7 @@ jobs:
         if [ "${{ env.ADD_UNAME_SPOOF }}" = "true" ]; then
           python3 $GITHUB_WORKSPACE/scripts/apply_uname_spoof.py "$PWD/kernel/sys.c"
         fi
+        python3 $GITHUB_WORKSPACE/scripts/fix_skmsg_strp.py "$PWD/net/core/skmsg.c"
 
     - name: Download source boot image
       if: env.BUILD_BOOT_IMG == 'true'
