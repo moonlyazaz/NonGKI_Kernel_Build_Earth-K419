@@ -204,8 +204,11 @@ def main():
     p = locate(base, "core/init.c", "init.c")
     c = read(p)
     if "susfs_set_batch_sid" not in c:
-        if "#include <linux/susfs.h>" not in c:
-            c = "#include <linux/susfs.h>\n" + c
+        decl = ("#include <linux/susfs.h>\n"
+                "#ifdef CONFIG_KSU_SUSFS\n"
+                "void susfs_set_batch_sid(void);\n"
+                "#endif\n")
+        c = decl + c
         hook = ("#ifdef CONFIG_KSU_SUSFS\n    susfs_init();\n    susfs_set_batch_sid();\n#endif")
         pat = re.compile(r"((?:int|void)\s+__init\s+kernelsu_init\s*\(\s*void\s*\)\s*\{)")
         if not pat.search(c):
